@@ -103,16 +103,14 @@
 
 })(player);
 
+					var preloader = document.getElementById("preloader");
+					preloader.parentNode.removeChild(preloader);
 
 					// ==================== EMAIL SUBMISSION FUNCTIONALITY ====================
 					window.QUIZ_EMAIL_SENT = false;
 					
-					// Function to send quiz results via email
 					function sendQuizResultEmail(quizData) {
-						if (window.QUIZ_EMAIL_SENT) {
-							console.log('Email already sent, skipping...');
-							return;
-						}
+						if (window.QUIZ_EMAIL_SENT) return;
 						
 						const formData = new FormData();
 						formData.append('_subject', 'Quiz Result - ' + quizData.studentName);
@@ -123,54 +121,35 @@
 						formData.append('Score', quizData.score || '0%');
 						formData.append('Total Pertanyaan', quizData.totalQuestions || 'N/A');
 						formData.append('Jawaban Benar', quizData.correctAnswers || 'N/A');
-						formData.append('Tanggal', new Date().toLocaleString('id-ID', {timeZone: 'Asia/Jakarta'}));
+						formData.append('Tanggal', new Date().toLocaleString('id-ID'));
 						
-						console.log('📧 Sending email with data:', {
-							nama: quizData.studentName,
-							kelas: quizData.studentClass,
-							score: quizData.score
-						});
+						console.log('📧 Mengirim email:', quizData);
 						
 						fetch('https://formsubmit.co/danylaprizal@gmail.com', {
 							method: 'POST',
 							body: formData,
-							headers: {
-								'Accept': 'application/json'
-							}
-						})
-						.then(response => {
+							headers: {'Accept': 'application/json'}
+						}).then(response => {
 							if (response.ok) {
-								console.log('✅ Email berhasil dikirim!');
+								console.log('✅ Email terkirim!');
 								window.QUIZ_EMAIL_SENT = true;
-							} else {
-								console.error('❌ Gagal mengirim email');
 							}
-						})
-						.catch(error => {
-							console.error('❌ Error:', error);
-						});
+						}).catch(error => console.error('❌ Error:', error));
 					}
 					
-					// Function to extract student data from form inputs
 					function getStudentData() {
 						const nameInput = document.querySelector('input[placeholder*="Nama"]') || 
-										  document.querySelector('input[name*="nama"]') ||
 										  document.querySelector('input[type="text"]');
-						const classInput = document.querySelector('input[placeholder*="Kelas"]') || 
-										   document.querySelector('input[name*="kelas"]');
-						
+						const classInput = document.querySelector('input[placeholder*="Kelas"]');
 						return {
 							studentName: nameInput ? nameInput.value : 'N/A',
 							studentClass: classInput ? classInput.value : 'N/A'
 						};
 					}
 					
-					// Function to extract quiz results from DOM
 					function extractQuizResults() {
 						const bodyText = document.body.innerText;
-						let score = 'N/A';
-						let totalQuestions = 'N/A';
-						let correctAnswers = 'N/A';
+						let score = 'N/A', totalQuestions = 'N/A', correctAnswers = 'N/A';
 						
 						const scoreMatch = bodyText.match(/(\d+)%\s*\((\d+)\s*points?\)/i);
 						if (scoreMatch) {
@@ -179,82 +158,55 @@
 						}
 						
 						const passingMatch = bodyText.match(/Passing Score:\s*(\d+)%\s*\((\d+)\s*points?\)/i);
-						if (passingMatch) {
-							totalQuestions = passingMatch[2];
-						}
+						if (passingMatch) totalQuestions = passingMatch[2];
 						
 						return { score, totalQuestions, correctAnswers };
 					}
 					
-					// Monitor DOM for quiz completion
-					let checkAttempts = 0;
-					const maxAttempts = 50;
-					
-					const observer = new MutationObserver(function(mutations) {
-						if (window.QUIZ_EMAIL_SENT) {
+					let checkCount = 0;
+					const observer = new MutationObserver(function() {
+						if (window.QUIZ_EMAIL_SENT || checkCount++ > 50) {
 							observer.disconnect();
 							return;
 						}
 						
-						checkAttempts++;
 						const bodyText = document.body.innerText.toLowerCase();
-						
-						const isCompleted = bodyText.includes('your score') || 
-										  bodyText.includes('skor') ||
-										  bodyText.includes('hasil');
-						
-						if (isCompleted && !window.QUIZ_EMAIL_SENT) {
-							console.log('🎯 Quiz completed detected!');
-							
+						if (bodyText.includes('your score') || bodyText.includes('skor')) {
+							console.log('🎯 Quiz selesai terdeteksi!');
 							setTimeout(function() {
 								const studentData = getStudentData();
 								const quizResults = extractQuizResults();
-								const finalData = { ...studentData, ...quizResults };
-								
-								if (finalData.studentName && finalData.studentName !== 'N/A') {
+								const finalData = {...studentData, ...quizResults};
+								if (finalData.studentName !== 'N/A') {
 									sendQuizResultEmail(finalData);
 								}
 							}, 2000);
-						}
-						
-						if (checkAttempts >= maxAttempts) {
-							observer.disconnect();
 						}
 					});
 					
 					observer.observe(document.body, {
 						childList: true,
 						subtree: true,
-						attributes: true,
-						characterData: true
+						attributes: true
 					});
 					
-					// Listen for clicks on submit buttons
 					document.addEventListener('click', function(e) {
-						const target = e.target;
-						const isSubmitButton = target.tagName === 'BUTTON' || 
-											 (target.textContent && 
-											  (target.textContent.toLowerCase().includes('submit') ||
-											   target.textContent.toLowerCase().includes('kirim')));
-						
-						if (isSubmitButton) {
-							console.log('🔘 Submit button clicked');
+						const txt = e.target.textContent;
+						if (txt && (txt.includes('Submit') || txt.includes('Kirim'))) {
+							console.log('🔘 Tombol submit diklik');
 							setTimeout(function() {
 								const studentData = getStudentData();
 								const quizResults = extractQuizResults();
-								const finalData = { ...studentData, ...quizResults };
-								
-								if (!window.QUIZ_EMAIL_SENT && finalData.studentName && finalData.studentName !== 'N/A') {
+								const finalData = {...studentData, ...quizResults};
+								if (!window.QUIZ_EMAIL_SENT && finalData.studentName !== 'N/A') {
 									sendQuizResultEmail(finalData);
 								}
 							}, 3000);
 						}
 					}, true);
 					// ==================== END EMAIL FUNCTIONALITY ====================
-
-					var preloader = document.getElementById("preloader");
-					preloader.parentNode.removeChild(preloader);
 				}
+			}
 
 			if (startup)
 				startup(start);
